@@ -6,12 +6,12 @@ permissions:
   contents: read
 jobs:
   mac:
-    name: real ${{ matrix.os }} ${{ matrix.shard }}
+    name: intel ${{ matrix.os }} ${{ matrix.shard }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
-        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+        os: [macos-15-intel]
+        shard: [0, 1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env:
@@ -24,7 +24,7 @@ jobs:
       OLDSHA: d0ea8932dcc60124d16507afa9c7b3b31a541d27
       SHARD: ${{ matrix.shard }}
       IDLES: '30,120'
-      LONG: '1'
+      LONG: '0'
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: scratch-mac, persist-credentials: false }
@@ -44,5 +44,5 @@ jobs:
       - name: Measure
         run: |
           T=$RUNNER_TEMP
-          node scratch-mac/rel.mjs builds $T/out old1=$T/old1/Orca.app old2=$T/old2/Orca.app new=$T/new/Orca.app
+          node scratch-mac/rel.mjs builds $T/out old1=$T/old1/Orca.app new=$T/new/Orca.app
           for a in new old1 old2; do codesign --verify --deep --strict $T/$a/Orca.app && echo "STILL SIGNED $a"; done
