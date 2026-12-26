@@ -1,0 +1,48 @@
+name: scratch mac fast path
+on:
+  push:
+    branches: [nwparker/scratch-mac-release-check]
+permissions:
+  contents: read
+jobs:
+  mac:
+    name: pilot ${{ matrix.os }} ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-15-intel]
+        shard: [0]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      ORCA_TELEMETRY_DISABLED: '1'
+      DO_NOT_TRACK: '1'
+      GH_TOKEN: ${{ github.token }}
+      NEW: v1.4.324-adhoc.20261226075353
+      NEWSHA: 49f21fae985192f54bc0ca4834f0bd7eb376c436
+      OLD: v1.4.323
+      OLDSHA: d0ea8932dcc60124d16507afa9c7b3b31a541d27
+      SHARD: ${{ matrix.shard }}
+      IDLES: '30,120'
+      LONG: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: scratch-mac, persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Fetch both apps
+        run: |
+          T=$RUNNER_TEMP; mkdir -p $T/dl/new $T/dl/old $T/new $T/old1
+          S=$([ "$(uname -m)" = arm64 ] && echo -arm64 || true)
+          gh release download "$NEW" -R stablyai/orca-adhoc -p "Orca-${NEW#v}$S-mac.zip" -D $T/dl/new
+          gh release download "$OLD" -R stablyai/orca -p "Orca-${OLD#v}$S-mac.zip" -D $T/dl/old
+          ditto -xk $T/dl/new/*.zip $T/new; ditto -xk $T/dl/old/*.zip $T/old1; rm -rf $T/dl
+          ditto $T/old1 $T/old2
+          has() { n=$(grep -rlF "$2" "$1/Orca.app/Contents/Resources" | wc -l); echo "SHA $2 in $1: $n files"; [ "$n" -gt 0 ]; }
+          has $T/new $NEWSHA; has $T/old1 $OLDSHA; has $T/old2 $OLDSHA
+          for a in new old1 old2; do codesign --verify --deep --strict $T/$a/Orca.app && echo "SIGNED $a"; done
+      - name: Measure
+        run: |
+          T=$RUNNER_TEMP
+          node scratch-mac/rel.mjs builds $T/out old1=$T/old1/Orca.app new=$T/new/Orca.app
+          for a in new old1 old2; do codesign --verify --deep --strict $T/$a/Orca.app && echo "STILL SIGNED $a"; done
